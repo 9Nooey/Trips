@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Trip ฝันดีนะ...อย่าดื้อกับหมอนใบนั้นที่เธอใช้นอนฝันยามหนุน</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Prompt', sans-serif; background-color: #F8FAFC; -webkit-tap-highlight-color: transparent; }
+        .ios-card { background: white; border-radius: 16px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        .btn-gradient { background: linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%); }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden text-slate-800">
+
+    <div id="adminBanner" class="hidden bg-yellow-100 border-b border-yellow-200 px-4 py-3 flex items-start gap-3 animate-pulse">
+        <i class="fas fa-bullhorn text-yellow-600 mt-1"></i>
+        <p id="adminText" class="text-sm text-yellow-800 font-medium leading-relaxed"></p>
+    </div>
+
+    <header class="pt-6 pb-4 px-6 bg-white shadow-sm z-20 flex justify-between items-center">
+        <div>
+            <h1 class="text-2xl font-bold text-indigo-600">🌴 Ours Trips 🌎 </h1>
+            <p class="text-xs text-slate-400">✈️ ฝันดีนะ...อย่าดื้อกับหมอนใบนั้นที่เธอใช้นอนฝันยามหนุน 😴</p>
+        </div>
+        <button onclick="app.openRouteMap()" class="bg-indigo-50 text-indigo-600 px-3 py-2 rounded-xl text-xs font-bold border border-indigo-100 hover:bg-indigo-100 transition">
+            <i class="fas fa-route text-lg"></i> เส้นทางรวม
+        </button>
+    </header>
+
+    <main class="flex-1 overflow-y-auto p-4 pb-32 no-scrollbar" id="listContainer">
+        <div id="loading" class="text-center mt-20 text-slate-400">
+            <i class="fas fa-circle-notch fa-spin"></i> กำลังโหลด...
+        </div>
+        <ul id="placeList" class="space-y-3 relative"></ul>
+    </main>
+
+    <button onclick="app.openAddModal()" class="fixed bottom-8 right-6 w-16 h-16 btn-gradient text-white rounded-full shadow-xl flex items-center justify-center text-2xl z-30 transition hover:scale-110 active:scale-90">
+        <i class="fas fa-plus"></i>
+    </button>
+
+    <div id="addModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden flex items-end sm:items-center justify-center">
+        <div class="bg-white w-full sm:w-96 p-8 rounded-t-3xl sm:rounded-2xl shadow-2xl">
+            <h2 class="text-xl font-bold mb-4">เพิ่มสถานที่ 📍</h2>
+            <input type="text" id="newPlaceName" placeholder="ชื่อสถานที่..." class="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl mb-6 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-lg">
+            <div class="flex gap-3">
+                <button onclick="document.getElementById('addModal').classList.add('hidden')" class="flex-1 py-3 text-slate-500 bg-slate-100 rounded-xl font-bold">ยกเลิก</button>
+                <button onclick="app.addPlace()" class="flex-1 py-3 text-white bg-indigo-600 rounded-xl font-bold shadow-lg">เพิ่ม</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="infoModal" class="fixed inset-0 bg-white z-50 hidden flex flex-col">
+        <div class="pt-12 pb-2 px-4 flex justify-between items-center border-b bg-white shadow-sm z-10">
+            <h3 id="infoTitle" class="font-bold text-lg truncate pr-4 text-indigo-900"></h3>
+            <button onclick="document.getElementById('infoModal').classList.add('hidden')" class="w-9 h-9 bg-slate-100 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-200"><i class="fas fa-times"></i></button>
+        </div>
+        
+        <div class="flex-1 relative bg-slate-50">
+             <div class="absolute inset-0 flex flex-col items-center justify-center text-slate-400 z-0">
+                <i class="fas fa-map-marked-alt text-4xl mb-2 text-slate-300"></i>
+                <span class="text-sm">กำลังดึงข้อมูลและแผนที่...</span>
+            </div>
+            <iframe id="googleFrame" class="w-full h-full border-0 relative z-10 bg-white" allow="geolocation"></iframe>
+        </div>
+        
+        <div class="p-4 bg-white border-t safe-area-pb">
+            <button onclick="app.openExternal()" class="w-full py-3 bg-indigo-50 text-indigo-600 rounded-xl font-bold text-sm flex items-center justify-center gap-2 hover:bg-indigo-100">
+                <i class="fas fa-external-link-alt"></i> เปิดในแอป Google Maps
+            </button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js";
+        import { getDatabase, ref, push, onValue, remove, update } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-database.js";
+
+        // --- 🔴 อย่าลืมใส่ Config เดิมของคุณตรงนี้ ---
+        const firebaseConfig = {
+  		apiKey: "AIzaSyCnugIC3-WQ5bA-cMN992qBKAii4lywwiA",
+ 		authDomain: "ours-trips.firebaseapp.com",
+ 		databaseURL: "https://ours-trips-default-rtdb.asia-southeast1.firebasedatabase.app",
+  		projectId: "ours-trips",
+  		storageBucket: "ours-trips.firebasestorage.app",
+  		messagingSenderId: "364744279782",
+  		appId: "1:364744279782:web:b741af581f97b8d1081d27"
+	};
+        // ------------------------------------------
+
+        const firebaseApp = initializeApp(firebaseConfig);
+        const db = getDatabase(firebaseApp);
+        const tripRef = ref(db, 'trips/group1');
+        const bannerRef = ref(db, 'trips/announcement'); 
+
+        window.app = {
+            localData: [],
+            currentPlaceName: '', // ตัวแปรเก็บชื่อสถานที่ปัจจุบันที่กำลังดู
+
+            addPlace: function() {
+                const name = document.getElementById('newPlaceName').value.trim();
+                if (!name) return;
+                push(tripRef, { name: name, order: Date.now() });
+                document.getElementById('newPlaceName').value = '';
+                document.getElementById('addModal').classList.add('hidden');
+            },
+            deleteItem: function(key) { if(confirm('ต้องการลบรายการนี้?')) remove(ref(db, 'trips/group1/' + key)); },
+            moveItem: function(index, direction) {
+                const current = window.app.localData[index];
+                const target = window.app.localData[index + direction];
+                if (!target) return;
+                const updates = {};
+                updates['trips/group1/' + current.key + '/order'] = target.order;
+                updates['trips/group1/' + target.key + '/order'] = current.order;
+                update(ref(db), updates);
+            },
+            openAddModal: function() {
+                document.getElementById('addModal').classList.remove('hidden');
+                setTimeout(() => document.getElementById('newPlaceName').focus(), 100);
+            },
+            
+            // --- ฟังก์ชันแสดงข้อมูลและแผนที่ (ส่วนที่แก้ไข) ---
+            showInfo: function(name) {
+                window.app.currentPlaceName = name;
+                document.getElementById('infoTitle').innerText = name;
+                document.getElementById('infoModal').classList.remove('hidden');
+                
+                // แก้ไข Keyword ค้นหา: เพิ่มคำว่า "แผนที่ รีวิว" เพื่อให้ Google แสดงผลแบบ Map Pack
+                const query = encodeURIComponent(name + ' แผนที่ รีวิว');
+                document.getElementById('googleFrame').src = `https://www.google.com/search?q=${query}&igu=1`;
+            },
+
+            openExternal: function() {
+                 // เปิดแอป Maps โดยตรง
+                 window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(window.app.currentPlaceName)}`, '_blank');
+            },
+
+            openRouteMap: function() {
+                if (window.app.localData.length === 0) return alert('เพิ่มสถานที่ก่อนนะครับ');
+                const placesQuery = window.app.localData.map(item => encodeURIComponent(item.name)).join('/');
+                window.open(`https://www.google.com/maps/dir/${placesQuery}`, '_blank');
+            }
+        };
+
+        // Banner Listener
+        onValue(bannerRef, (snapshot) => {
+            const message = snapshot.val();
+            const banner = document.getElementById('adminBanner');
+            if (message && message !== "") {
+                document.getElementById('adminText').innerText = message;
+                banner.classList.remove('hidden');
+            } else {
+                banner.classList.add('hidden');
+            }
+        });
+
+        // Trip Data Listener
+        onValue(tripRef, (snapshot) => {
+            document.getElementById('loading').style.display = 'none';
+            const list = document.getElementById('placeList');
+            list.innerHTML = '';
+            const data = snapshot.val();
+            if (data) {
+                const items = Object.entries(data).map(([key, value]) => ({ key, ...value }));
+                items.sort((a, b) => (a.order || 0) - (b.order || 0));
+                window.app.localData = items;
+                items.forEach((item, index) => {
+                    const upBtn = index === 0 ? 'invisible' : '';
+                    const downBtn = index === items.length - 1 ? 'invisible' : '';
+                    const li = document.createElement('li');
+                    li.className = 'ios-card p-3 flex flex-col border-l-4 border-indigo-500';
+                    li.innerHTML = `
+                        <div class="flex justify-between items-center mb-2">
+                            <div class="flex items-center gap-3 overflow-hidden flex-1">
+                                <div class="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 flex-shrink-0 flex items-center justify-center font-bold text-sm">${index + 1}</div>
+                                <span class="font-bold text-lg text-slate-800 truncate">${item.name}</span>
+                            </div>
+                            <div class="flex flex-col gap-0.5">
+                                <button onclick="window.app.moveItem(${index}, -1)" class="w-8 h-6 bg-slate-50 rounded text-slate-400 ${upBtn}"><i class="fas fa-chevron-up text-xs"></i></button>
+                                <button onclick="window.app.moveItem(${index}, 1)" class="w-8 h-6 bg-slate-50 rounded text-slate-400 ${downBtn}"><i class="fas fa-chevron-down text-xs"></i></button>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="window.app.showInfo('${item.name}')" class="flex-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition">
+                                <i class="fas fa-map-marked-alt"></i> ข้อมูล & แผนที่
+                            </button>
+                            <button onclick="window.app.deleteItem('${item.key}')" class="w-10 bg-red-50 text-red-400 hover:bg-red-100 rounded-lg transition"><i class="fas fa-trash-alt"></i></button>
+                        </div>`;
+                    list.appendChild(li);
+                });
+            } else {
+                window.app.localData = [];
+                list.innerHTML = `<div class="text-center text-slate-400 mt-10 opacity-50">กดปุ่ม + เพื่อเพิ่มสถานที่</div>`;
+            }
+        });
+    </script>
+</body>
+</html>
